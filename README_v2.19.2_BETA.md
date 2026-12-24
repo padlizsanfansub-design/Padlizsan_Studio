@@ -1,0 +1,1 @@
+v2.19.2 BETA: CDXStarstreak (cdxstarstreak), Typeset lista Ctrl/Shift kijelölés és Összevonás. OCR végpont változatlan. Glow és gradient nem dokumentált Typeset paraméterek. Windows és élő API teszt szükséges.
