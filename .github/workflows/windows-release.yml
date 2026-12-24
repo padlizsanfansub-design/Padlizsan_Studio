@@ -1,4 +1,4 @@
-name: Windows release
+name: Windows-kiadás
 on:
   push:
     tags:
@@ -9,24 +9,32 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           architecture: x64
-      - name: Validate tag
+      - name: Verziócímke ellenőrzése
         shell: pwsh
         run: |
           python -c "import os; from studio_version import VERSION; assert os.environ['GITHUB_REF_NAME'] == 'v'+VERSION, 'Tag/version mismatch'"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Install build dependencies
+      - name: Fordítási csomagok telepítése
         run: python -m pip install -r requirements.txt
-      - name: Create native Windows application
+      - name: Windows EXE készítése
         shell: pwsh
         run: |
           python studio_release_pack.py version-file studio_version_info.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name PadlizsanStudio --distpath Studio_APP --workpath build_studio --specpath build_studio --paths . --icon PadlizsanStudio.ico --version-file studio_version_info.txt --add-data 'PadlizsanStudio.ico;.' --add-data 'studio_apply_update.ps1;.' studio_exe_entry.py
+          $root = (Get-Location).Path
+          $icon = Join-Path $root 'PadlizsanStudio.ico'
+          $updater = Join-Path $root 'studio_apply_update.ps1'
+          $version = Join-Path $root 'studio_version_info.txt'
+          $entry = Join-Path $root 'studio_exe_entry.py'
+          foreach ($file in @($icon, $updater, $version, $entry)) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Hiányzó fájl: $file" }
+          }
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name PadlizsanStudio --distpath (Join-Path $root 'Studio_APP') --workpath (Join-Path $root 'build_studio') --specpath (Join-Path $root 'build_studio') --paths $root --icon $icon --version-file $version --add-data "$icon;." --add-data "$updater;." $entry
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $exe = Join-Path $PWD 'Studio_APP/PadlizsanStudio/PadlizsanStudio.exe'
           $test = Start-Process -FilePath $exe -ArgumentList '--studio-build-check' -PassThru
@@ -40,7 +48,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python studio_release_pack.py package Studio_APP/PadlizsanStudio PadlizsanStudio-windows-x64.zip $env:GITHUB_REF_NAME
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Publish GitHub release
+      - name: GitHub-kiadás közzététele
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,7 +61,9 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $asset
           } else {
-            $releaseArgs = @('release','create',$tag,$asset,'--verify-tag','--title',"Padlizsan Studio $tag",'--generate-notes')
+            python -c "from pathlib import Path; from studio_version import RELEASE_NOTE; Path('studio_kiadasi_megjegyzesek.md').write_text(RELEASE_NOTE + chr(10), encoding='utf-8')"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $releaseArgs = @('release','create',$tag,$asset,'--verify-tag','--title',"Padlizsán Studio $tag",'--notes-file','studio_kiadasi_megjegyzesek.md')
             if ($tag.Contains('-')) { $releaseArgs += '--prerelease' }
             & gh @releaseArgs
           }

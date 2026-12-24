@@ -1,3 +1,9 @@
+# Padlizsán Studio v3.0 ALPHA 11 – GitHub EXE-készítés javítása
+
+- A GitHubos EXE-készítő teljes elérési útvonalakat használ az ikonhoz és a frissítőhöz.
+- Node.js 24-kompatibilis GitHub Actions lépések, magyar kiadási megjegyzések.
+- A fordítómotor és a funkciók változatlanok. Az ALPHA 10-ről a Frissítések menüvel lehet áttérni, ha a GitHub-kiadás elkészült.
+
 # Padlizsán Studio v3.0 ALPHA 10 – GitHub-frissítés
 
 Új Frissítések menü: verzióellenőrzés, letöltés, biztonsági másolat, automatikus telepítés és újraindítás. A kiadás GitHub Actions segítségével készül. A mostani egyszeri install.bat telepítés után a jövőben nincs szükség újratelepítésre.
