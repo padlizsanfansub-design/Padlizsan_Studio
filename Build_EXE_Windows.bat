@@ -6,7 +6,7 @@ set "APP_DIR=%~dp0Studio_APP\PadlizsanStudio"
 set "APP_EXE=%APP_DIR%\PadlizsanStudio.exe"
 set "MARKER=%APP_DIR%\.studio-app-ready"
 echo ============================================
-echo Padlizsan Studio v3.0 ALPHA 11 - EXE keszitese
+echo Padlizsan Studio v3.0 ALPHA 12 - EXE keszitese
 echo ============================================
 if exist "%PY%" goto checkdeps
 where py >nul 2>nul

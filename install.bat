@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-echo Padlizsan Studio telepito - v3.0 ALPHA 11
+echo Padlizsan Studio telepito - v3.0 ALPHA 12
 if not exist "%~dp0Studio_APP\PadlizsanStudio\PadlizsanStudio.exe" goto setup
 if not exist "%~dp0Studio_APP\PadlizsanStudio\.studio-app-ready" goto setup
 if not exist "%~dp0Studio_APP\PadlizsanStudio\studio_release.json" goto setup

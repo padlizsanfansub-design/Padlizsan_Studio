@@ -7,12 +7,14 @@
 4. Frissítések keresése → Letöltés → Telepítés és újraindítás. Az automatikus verzióellenőrzés bekapcsolható, de csak a felhasználó döntésére telepít. ALPHA/BETA/RC kiadások opcionálisan jelennek meg.
 5. Újabb kiadás csak akkor jelenik meg, amikor a tárolóban van egy újabb, közzétett GitHub Release, amely tartalmazza a PadlizsanStudio-windows-x64.zip assetet, és a GitHub SHA-256 digest mezője rendelkezésre áll.
 
-Az automatikus frissítés a saját, Windows x64-es, mappás EXE telepítésen támogatott. Forrásból futtatva csak az ellenőrzés elérhető. A telepítés után a korábbi install.bat nem szükséges; a frissítés a kész alkalmazást cseréli, nem építi újra a gépeden. A teljes Studio_APP/PadlizsanStudio könyvtár szükséges. A beállítások, képanyagok, Torii/GPT API-kulcsok és az előzmények nem képezik a csomag részét, változatlan helyen maradnak. Az aktuális munkamenet számlálói és a memóriában lévő projektsor újraindításkor megszűnnek.
+A kész GitHub-kiadás közvetlenül használható: a Releases oldalon töltsd le a PadlizsanStudio-windows-x64.zip fájlt, csomagold ki a teljes PadlizsanStudio mappát, és indítsd a benne található EXE-t. A mappa nevét ne változtasd meg. Python vagy helyi EXE-készítés nem szükséges.
+
+Az automatikus frissítés a saját, Windows x64-es, mappás EXE telepítésen támogatott. Forrásból futtatva csak az ellenőrzés elérhető. A telepítés után a korábbi install.bat nem szükséges; a frissítés a kész alkalmazást cseréli, nem építi újra a gépeden. A teljes PadlizsanStudio könyvtár szükséges, beleértve a _internal mappát és a két kiadási jelzőfájlt. A beállítások, képanyagok, Torii/GPT API-kulcsok és az előzmények nem képezik a csomag részét, változatlan helyen maradnak. Az aktuális munkamenet számlálói és a memóriában lévő projektsor újraindításkor megszűnnek.
 
 ## GitHub – első létrehozás (a projektgazdának)
 
 - A GitHubon hozz létre egy **nyilvános** repository-t, például a padlizsanfansub-design szervezet/fiók alatt Padlizsan_Studio néven. Csak akkor használd ezt a nevet, ha a tároló a tiéd. Egy már létező tárolónál annak pontos címét használd.
-- A aktuális teljes forrás-ZIP belső mappájának **tartalmát** tedd a repository gyökerébe, beleértve a rejtett .github/workflows/windows-release.yml és .gitignore fájlokat. A ZIP-et magát ne tedd fel, és ne tölts fel API-kulcsot, venv-et, configot vagy előzményfájlt.
+- Az aktuális teljes forrás-ZIP belső mappájának **tartalmát** tedd a repository gyökerébe, beleértve a rejtett .github/workflows/windows-release.yml és .gitignore fájlokat. A ZIP-et magát ne tedd fel, és ne tölts fel API-kulcsot, venv-et, configot vagy előzményfájlt.
 - A GitHub Actions workflow a tag push-ra automatikusan készít Windows x64-es, saját ikonos, konzol nélküli teljes programcsomagot és GitHub Release-t. A workflow a repository GITHUB_TOKEN-jét használja írási jogosultsággal, külön API-kulcs nem szükséges. A tag és a studio_version.py VERSION mezője egyezzen.
 
 ### Példa Git parancsok (új, üres tároló esetén)
@@ -53,7 +55,7 @@ A GitHub Actions fülön várd meg a Windows release futás sikeres befejezésé
 - Fordítás közben nem lehet telepíteni. Sikertelen letöltés nem írja felül az alkalmazást.
 - Az updater megőrzi a korábbi alkalmazásmappát a Studio_APP mappában .padlizsan-backup-... néven; ha az új EXE indítási tesztje sikertelen, megkísérli a visszaállítást. Ha a helyreállítás nem sikerült, a figyelmeztetés mutatja a mentés helyét. Zárd be a Studio-t, nevezd át a hibás alkalmazásmappát, és az előző mentés mappát nevezd vissza PadlizsanStudio-ra, vagy kérj segítséget. Ne törölj beállítási fájlokat.
 - A régi mentés mappákat a sikeres frissítések ellenőrzése után kézzel törölheted tárhely felszabadításához.
-- Az ALPHA 10 GitHub-futtatása az EXE-készítésnél hibát jelzett. Az ALPHA 11 javított workflow-ja és a tényleges ALPHA 10 → ALPHA 11 frissítés Windowsos online tesztje még szükséges.
+- Az ALPHA 11 GitHubos EXE-készítése és az ALPHA 10 → ALPHA 11 beépített frissítése Windows alatt sikeresen lezajlott. A következő kiadásokhoz ugyanezt a folyamatot használjuk.
 
 Dokumentáció:
 https://docs.github.com/en/rest/releases/releases

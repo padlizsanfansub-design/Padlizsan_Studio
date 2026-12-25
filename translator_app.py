@@ -3075,7 +3075,8 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
     @staticmethod
     def _looks_like_chapter(name: str) -> bool:
         # Output módban csak számozott vagy kifejezetten fejezetként jelölt nevek.
-        return bool(re.fullmatch(r"(?:(?:chapter|ch|fejezet)[ ._-]*)?\d+(?:[._]\d+)?(?:\s*[-–—:]\s*.+)?", name.strip(), re.IGNORECASE))
+        # Az (Official) vagy Official utótag nem része a fejezetszámnak.
+        return bool(re.fullmatch(r"(?:(?:chapter|ch|fejezet)[ ._-]*)?\d+(?:[._]\d+)?(?:\s*\(\s*official\s*\)|\s+official)?(?:\s*[-–—:]\s*.+)?", name.strip(), re.IGNORECASE))
 
     def _chapter_dirs(self) -> List[Path]:
         if self.series_scope.get() == "batch":

@@ -1,3 +1,10 @@
+# Padlizsán Studio v3.0 ALPHA 12 – Sorozatkezelő javítása
+
+- A fejezetmappák átnevezése felismeri a szám után álló (Official) vagy Official jelölést is; a jelölés nem kerül bele az új névbe.
+- Példa: Ch. 125 (Official) → CH125, a kiválasztott előtag, számozás és szóközbeállítás szerint.
+- A névütközés-védelem és az előnézet változatlan.
+- Frissíthető a program Frissítések menüjéből, miután a GitHub-kiadás elkészült.
+
 # Padlizsán Studio v3.0 ALPHA 11 – GitHub EXE-készítés javítása
 
 - A GitHubos EXE-készítő teljes elérési útvonalakat használ az ikonhoz és a frissítőhöz.
