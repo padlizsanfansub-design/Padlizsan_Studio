@@ -1,3 +1,28 @@
+# Padlizsán Studio v3.0 ALPHA 15 – Képösszefűző finomítása
+
+- Az összeillesztési módok kerültek a Képösszefűző fül tetejére; a kijelölt mód teljes sora lila keretet és hátteret, valamint „Kiválasztva” jelölést kapott.
+- A Max. kimeneti fájlok módnál menthető **Max. magasság** (pixel) mező, alapérték 40 000. Csak erre a módra vonatkozik. A darabszám célérték, a magasságkorlát elsőbbséget élvez.
+- A képek számsorrendben maradnak; a kész képek magassága szerint kiegyensúlyozottabban csoportosít, és eltérő szélesség esetén a tényleges átméretezett magasságot veszi figyelembe.
+- Például 20 000 px határnál a 16 000 és 5 000 px kép nem kerül egybe. Pontosan a határértéket elérő kép megengedett. Ha szükséges, több PNG készül a kért darabszámnál.
+- Az önmagában túl magas eredeti kép külön, teljes méretben marad, a napló sárga figyelmeztetést ad. Nem vágja vagy kicsinyíti le.
+- A többi összeillesztési mód, a forrásképek védelme és az előző funkciók változatlanok.
+
+**Kiadás:** ez a csomag az ALPHA 13 és az ALPHA 14 forrásra is rámásolható. Commit és push, majd `v3.0.0-alpha.15` tag és push. Teszteléshez futtasd a Build_EXE_Windows.bat fájlt a projekt másolatában.
+
+# Padlizsán Studio v3.0 ALPHA 14 – Beépített képösszefűző
+
+A Sorozatkezelőben a Fejezetmappák kezelése mellett megjelent a **Képösszefűző** fül, a Padli Képösszefűző v2.3.2 BETA motorjával és a Studio egységes sötét-lila megjelenésével.
+
+- Négy összeillesztési mód: max. kimeneti fájlok (1–50), képenkénti összeillesztés (1–20), Ashura (2-es), Vortex/Elftoon/Thunderscan (4-es).
+- Forrás és választható kimeneti mappa; üres kimenet esetén a forrás alatt `Padli_osszefuzott`. Megmarad a sorozat–fejezet mappaszerkezet. A Fordítás Output mappája és a kijelölt sorozat mappája egy gombbal átvehető.
+- Almappák feldolgozása, SHA-256-tal ellenőrzött kész fejezetek kihagyása, százalékos folyamatjelző, indítás/leállítás, színes napló, összesítés és kimenet megnyitása.
+- Új PNG-fájlok természetes számsorrendben; eredeti képek változatlanok. A fejezetek biztonságos ideiglenes mappában készülnek el. Idegen fájlokat, ismeretlen tartalmú célmappákat nem ír felül.
+- A korábbi önálló összefűző adatbázisa (%LOCALAPPDATA%/PadliKeposszefu/state.sqlite3) kompatibilis. Első indításkor átveszi az önálló összefűző meglévő beállításait, ha vannak; azután a Studio Beállítások mentése gombjával menthetőek.
+- API és kredit nélkül működik. Képösszefűzés alatt a Studio fordítása, újraszámozása/átnevezése és a frissítés telepítése nem indítható; bezárás előtt biztonságosan le kell állítani.
+- Az ALPHA 13 automatikus újrapróbálása és költségkijelzése változatlan.
+
+**Kiadás:** másold a javítócsomag fájljait az ALPHA 13 forrás gyökerébe. Commit, push, majd `v3.0.0-alpha.14` tag és push. A GitHub Actions készíti a Windows-csomagot.
+
 # Padlizsán Studio v3.0 ALPHA 13 – Automatikus újrapróbálás és költségkijelzés
 
 - A Fordítás menüben új, menthető kapcsoló: **Hibás képek automatikus újrapróbálása**. Alapértelmezésben kikapcsolt, így a korábbi kézi újrapróbálás marad.

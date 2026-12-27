@@ -181,6 +181,8 @@ class UpdatePanel:
 
     def install(self):
         if self.busy or self.stage is None or self.app_root is None:return
+        if self.host._is_image_joiner_running():
+            messagebox.showwarning("Frissítés","Várd meg a képösszefűzés befejezését, majd telepítsd a frissítést.",parent=self.root);return
         if self.host._is_translation_running():
             messagebox.showwarning("Frissítés","A Studio fordít. Várd meg a befejezést, majd telepítsd a letöltött verziót.",parent=self.root);return
         if not messagebox.askyesno("Telepítés és újraindítás","A Studio elmenti a beállításokat, bezárul, és telepíti a frissítést. Az aktuális munkamenet számlálói és a nem mentett projektsor az újraindításkor elvesznek.\n\nFolytatod?",parent=self.root):return

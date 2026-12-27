@@ -24,6 +24,7 @@ from PIL import Image, ImageTk
 from studio_windows import set_app_identity, set_window_icon
 from studio_version import VERSION, DISPLAY_VERSION, RELEASE_NOTE
 from studio_update_panel import UpdatePanel
+from studio_joiner_panel import JoinerPanel
 
 APP_NAME = "Padlizsán Studio"
 APP_VERSION = f"{DISPLAY_VERSION} – {RELEASE_NOTE}"
@@ -393,6 +394,7 @@ class PadlizsanStudio:
         self._build_ui()
         self._load_config()
         self._load_history()
+        self.root.protocol("WM_DELETE_WINDOW", self._close_studio)
         self.root.after(1500, self._credit_monitor_tick)
         self.root.after(500, self._gpt_counter_tick)
 
@@ -1516,7 +1518,14 @@ class PadlizsanStudio:
         except Exception as e: messagebox.showerror("Kreditmegosztás",str(e))
 
     def _build_tools_tab(self):
-        page = self._make_scrollable_page(self.tab_tools)
+        # A két eszköz saját oldalt kap, de a főmenü és a Studio-stílus változatlan.
+        self.series_tabs = ttk.Notebook(self.tab_tools)
+        self.series_tabs.pack(fill="both", expand=True)
+        rename_page = tk.Frame(self.series_tabs, bg=C["base"])
+        joiner_page = tk.Frame(self.series_tabs, bg=C["base"])
+        self.series_tabs.add(rename_page, text="Fejezetmappák kezelése")
+        self.series_tabs.add(joiner_page, text="Képösszefűző")
+        page = self._make_scrollable_page(rename_page)
         top = self._card(page, "Fejezetmappák kezelése")
         self.series_scope = tk.StringVar(value="single")
         scope = tk.Frame(top, bg=C["mantle"]); scope.pack(fill="x", pady=(0,8))
@@ -1557,6 +1566,7 @@ class PadlizsanStudio:
         scrollbar.pack(side="right", fill="y")
         self.tools_log.pack(side="left", fill="both", expand=True)
         self._update_series_scope()
+        self.joiner = JoinerPanel(self, joiner_page, C)
 
     def _update_series_scope(self):
         batch = self.series_scope.get() == "batch"
@@ -1868,6 +1878,7 @@ Beépítve:
 • Egy sorozat vagy az összes Output alatti manhwa fejezetmappáinak átnevezése, előnézettel és névütközés-védelemmel: 1 → 001, 35.5 marad 035.5.
 • Helyi fordítási előzmények: projektenkénti és összes ismert Torii kreditfogyasztás, megerősítéssel törölhető előzmények.
 • Képek újraszámozása fejezetenként: 001.png, 002.png stb.
+• Sorozatkezelő → Képösszefűző: négy összeillesztési mód, almappák, feldolgozott fejezetek kihagyása, PNG-kimenet. A Max. kimeneti fájlok mód állítható pixelmagassága elsőbbséget élvez a cél darabszámmal szemben; az önmagában túl magas kép külön marad. Teljesen helyi, nem használ API-kreditet.
 • EXE build csomag Windowsra.
 • Koreai SFX / hanghatás / mozgásfelirat védelem promptszinten.
 • Eredeti szövegszín, outline, árnyék, glow és gradient megőrzési kérés.
@@ -2174,6 +2185,16 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
         if hasattr(self, "last_credit_label"):
             self.last_credit_label.config(text=f"Utolsó frissítés: {datetime.now().strftime('%H:%M:%S')}")
 
+    def _is_image_joiner_running(self) -> bool:
+        return bool(getattr(getattr(self, "joiner", None), "busy", False))
+
+    def _close_studio(self):
+        if self._is_image_joiner_running():
+            self.joiner.stop()
+            messagebox.showinfo(APP_NAME, "Várd meg a képösszefűzés biztonságos leállítását, majd zárd be a Studio-t.", parent=self.root)
+            return
+        self.root.destroy()
+
     def _is_translation_running(self) -> bool:
         try:
             return self.start_btn.instate(["disabled"])
@@ -2230,6 +2251,9 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
         threading.Thread(target=run, daemon=True).start()
 
     def _start(self):
+        if self._is_image_joiner_running():
+            messagebox.showwarning(APP_NAME, "Várd meg a képösszefűzés befejezését.")
+            return
         if not self.queue:
             self._add_input_children_or_current_to_queue()
         if not self.queue: return
@@ -2439,6 +2463,9 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             self._retry_pending_count = 0
 
     def _retry_failed_images(self):
+        if self._is_image_joiner_running():
+            messagebox.showwarning(APP_NAME, "Várd meg a képösszefűzés befejezését.")
+            return
         if self._is_translation_running():
             messagebox.showwarning(APP_NAME, "Várd meg a folyamatban lévő fordítás befejezését.")
             return
@@ -3343,6 +3370,9 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             raise
 
     def _rename_chapters(self):
+        if self._is_image_joiner_running():
+            messagebox.showwarning(APP_NAME, "Képösszefűzés közben nem lehet fejezetmappákat átnevezni.")
+            return
         if self._is_translation_running():
             messagebox.showwarning(APP_NAME, "Fordítás közben nem lehet fejezetmappákat átnevezni. Várd meg a befejezést.")
             return
@@ -3387,6 +3417,9 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             ("Kihagyott",str(skipped),C["yellow"]),("Hibás",str(failed),C["red"])],detail,bool(failed or skipped))
 
     def _renumber_images(self):
+        if self._is_image_joiner_running():
+            messagebox.showwarning(APP_NAME, "Képösszefűzés közben nem lehet képeket újraszámozni.")
+            return
         dirs = self._chapter_dirs()
         if not dirs:
             self._tools_print("Nincs fejezetmappa."); return
@@ -3422,6 +3455,7 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             "font": self.font.get(), "text_align": self.text_align.get() if hasattr(self, "text_align") else "Automatikus", "min_font_size": self.min_font_size.get(), "stroke_disabled": self.stroke_disabled.get(),
             "bubbles_only": self.bubbles_only.get(), "resume_enabled": self.resume_enabled.get(), "auto_retry_enabled": self.auto_retry_enabled.get(), "sfx_protect": self.sfx_protect.get(), "preserve_effects": self.preserve_effects.get(), "english_guard": self.english_guard.get(), "source_whitelist_enabled": self.source_whitelist_enabled.get() if hasattr(self, "source_whitelist_enabled") else False, "source_whitelist_codes": self.source_whitelist_codes if hasattr(self, "source_whitelist_codes") else [], "workers": self.workers.get(), "speed_profile": self.speed_profile.get() if hasattr(self, "speed_profile") else "Kiegyensúlyozott", "auto_input_children": self.auto_input_children.get() if hasattr(self, "auto_input_children") else True, "dictionary": self.dictionary_text.get("1.0", "end") if hasattr(self, "dictionary_text") else "", "translation_cache_enabled": self.translation_cache_enabled.get() if hasattr(self, "translation_cache_enabled") else True, "ai_wrap_enabled": self.ai_wrap_enabled.get() if hasattr(self, "ai_wrap_enabled") else True, "optimize_font_enabled": self.optimize_font_enabled.get() if hasattr(self, "optimize_font_enabled") else True,
             "custom_prompt": self.custom_prompt.get("1.0", "end").strip(), "saved_prompts": getattr(self, "saved_prompts", {}), "context": self.context_text.get(), "context_chain_enabled": self.context_chain_enabled.get() if hasattr(self,"context_chain_enabled") else False, "input_folder": self.input_folder.get(), "output_folder": self.output_folder.get(),
+            "image_joiner": self.joiner.get_settings(),
             "series_folder": self.series_folder.get(),
             "series_scope": self.series_scope.get(),
             "chapter_prefix": self.chapter_prefix.get() if hasattr(self, "chapter_prefix") else "Semmi",
@@ -3489,6 +3523,7 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             self.speed_profile.set(cfg.get("speed_profile", defaults["speed_profile"]) if cfg.get("speed_profile", defaults["speed_profile"]) in PROFILES else defaults["speed_profile"])
         if hasattr(self, "auto_input_children"):
             self.auto_input_children.set(cfg.get("auto_input_children", True))
+        self.joiner.load_settings(cfg.get("image_joiner"))
         self.series_scope.set("batch" if cfg.get("series_scope") == "batch" else "single")
         self._update_series_scope()
         if hasattr(self, "chapter_prefix"):
