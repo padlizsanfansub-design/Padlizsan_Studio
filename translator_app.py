@@ -329,6 +329,10 @@ class FontPreviewPicker(tk.Frame):
         win.bind("<FocusOut>",lambda e:win.after_idle(lambda: self.close() if self.popup is win and win.focus_displayof() is not None and not str(win.focus_displayof()).startswith(str(win)) else None))
 
 
+class TranslationStopped(Exception):
+    """A kép feldolgozása a leállítás miatt nem indult el."""
+
+
 class TokenError(Exception):
     pass
 
@@ -339,10 +343,10 @@ class QueueItem:
     name: str
 
 class PadlizsanStudio:
-    # Kreditvédelem: nincs automatikus újrapróbálás.
-    # A hibás képeket a program listázza, és csak kézzel lehet újrapróbálni.
+    # Egy kép feldolgozása egy próbálkozás. Az opcionális ismétlés projekt-szinten történik.
     MAX_RETRIES = 1
     RETRY_DELAY = 5
+    AUTO_RETRY_MAX_DELAY = 60
 
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -355,6 +359,8 @@ class PadlizsanStudio:
         if os.name == "nt":
             set_window_icon(self.root, Path(__file__).with_name("PadlizsanStudio.ico"))
         self.stop_flag = False
+        self._auto_retry_requested = False
+        self._retry_pending_count = 0
         self.saved_prompts = {}
         self.saved_api_keys = {}
         self.selected_api_key_profile = "Nem használok saját API kulcsot"
@@ -690,7 +696,7 @@ class PadlizsanStudio:
 
         # Ugyanazok a változók vezérlik a felső és a nagy kreditkijelzőket.
         self.credit_text = tk.StringVar(value="–")
-        self.session_credit_text = tk.StringVar(value="– / – Ft")
+        self.session_credit_text = tk.StringVar(value="0 / 0 Ft")
         self.session_gpt_text = tk.StringVar(value="0 / 0 Ft")
         compact = tk.Frame(actions, bg=C["base"])
         self.compact_credits = compact
@@ -812,6 +818,8 @@ class PadlizsanStudio:
         self.auto_input_children = tk.BooleanVar(value=True)
         self.stroke_disabled = tk.BooleanVar(); self.bubbles_only = tk.BooleanVar(); self.resume_enabled = tk.BooleanVar(value=True)
         self.sfx_protect = tk.BooleanVar(value=True); self.preserve_effects = tk.BooleanVar(value=True); self.english_guard = tk.BooleanVar(value=True)
+        self.auto_retry_enabled = tk.BooleanVar(value=False)
+        self.auto_retry_enabled.trace_add("write", lambda *_: setattr(self, "_auto_retry_requested", self.auto_retry_enabled.get()))
         self.source_whitelist_enabled = tk.BooleanVar(value=False)
         self.source_whitelist_codes: List[str] = []
         checks = tk.Frame(settings, bg=C["mantle"]); checks.pack(fill="x", pady=(6,2))
@@ -822,6 +830,11 @@ class PadlizsanStudio:
             ("Kész képek kihagyása",self.resume_enabled), ("Csak buborék",self.bubbles_only),
             ("Stroke kikapcsolása",self.stroke_disabled), ("Input almappák sora",self.auto_input_children)]):
             ttk.Checkbutton(checks,text=label,variable=var).grid(row=i//2,column=i%2,sticky="w",pady=1)
+        ttk.Checkbutton(settings, text="Hibás képek automatikus újrapróbálása",
+                        variable=self.auto_retry_enabled).pack(anchor="w", pady=(3,0))
+        tk.Label(settings, text="Az ismétlés kreditet használhat. Kikapcsolható vagy leállítható.",
+                 bg=C["mantle"], fg=C["subtext0"], font=("Segoe UI",8),
+                 wraplength=310, justify="left").pack(anchor="w")
         r = tk.Frame(settings, bg=C["mantle"]); r.pack(fill="x", pady=(5,0))
         tk.Label(r,text="Min. betűméret",bg=C["mantle"],fg=C["subtext0"],font=("Segoe UI",9)).pack(side="left",padx=(0,8))
         self.min_font_size=ttk.Entry(r,width=7); self.min_font_size.pack(side="left")
@@ -1616,7 +1629,7 @@ class PadlizsanStudio:
         self.history_credit_title=tk.Label(left,text="Időszak Torii kreditfogyasztás",bg=C["surface0"],fg=C["lavender"],
                  font=("Segoe UI",10,"bold"),anchor="w")
         self.history_credit_title.pack(fill="x")
-        self.history_total_label=tk.Label(left,text="– / – Ft",bg=C["surface0"],fg=C["mauve"],
+        self.history_total_label=tk.Label(left,text="0 / 0 Ft",bg=C["surface0"],fg=C["mauve"],
                    font=("Segoe UI",17,"bold"),anchor="w",justify="left")
         self.history_total_label.pack(fill="x",pady=(3,4))
         self.history_total_label.bind("<Configure>",lambda e:self.history_total_label.configure(wraplength=max(100,e.width-4)))
@@ -1647,7 +1660,7 @@ class PadlizsanStudio:
         ybar.grid(row=0,column=1,sticky="ns"); xbar.grid(row=1,column=0,sticky="ew")
         table.grid_columnconfigure(0,weight=1); table.grid_rowconfigure(0,weight=1)
         legend=tk.Label(body,text="Táblázat: az utolsó 200 mentett bejegyzés, minden időszakból. Torii kredit: metadata.credits_used; Ft: a beállított kreditcsomag szerinti becslés. "
-                        "GPT Ft: becsült saját API-díj (normál, cache nélküli OpenAI ár). – / + ? = hiányzó / részleges adat.",
+                        "GPT Ft: becsült saját API-díj (normál, cache nélküli OpenAI ár). A hiányzó adatok 0-ként szerepelnek; a részleges összegek az ismert fogyasztást mutatják.",
                         bg=C["mantle"],fg=C["subtext0"],font=("Segoe UI",9),anchor="w",justify="left")
         legend.pack(fill="x",pady=(9,0))
         legend.bind("<Configure>",lambda e:legend.configure(wraplength=max(100,e.width-4)))
@@ -1784,7 +1797,7 @@ class PadlizsanStudio:
         total=sum((i["amount"] for i in items),Decimal("0"))
         projects=sum(i["projects"] for i in items)
         images=sum(i["images"] for i in items)
-        amounts=[self._format_history_credit(i["amount"])+(" + ?" if i["missing"] else "") if i["known"] else ("?" if i["missing"] else "0") for i in items]
+        amounts=[self._format_history_credit(i["amount"]) for i in items]
         credit_none=sum(i["credit_none"] for i in items)
         credit_partial=sum(i["credit_partial"] for i in items)
         gpt=self._empty_gpt_usage()
@@ -1795,11 +1808,10 @@ class PadlizsanStudio:
         self.history_gpt_label.config(text=self._gpt_display(gpt))
         self.history_summary_label.config(text=f"{title}  |  Mentett bejegyzések: {projects}  |  Nincs kreditadat: {credit_none}  |  Részleges: {credit_partial}  |  Hiányos GPT adat: {gpt['incomplete']}"+(
             f"  |  Olvashatatlan sor (teljes fájl): {self._history_invalid}" if getattr(self,"_history_invalid",0) else ""))
-        self.history_chart_legend.config(text=f"{images} sikeres kép  |  {projects} bejegyzés  |  {missing} hiányos kreditadatú bejegyzés   ·   ? = hiányzó adat, 0 = nincs ismert fogyasztás, + ? = részleges adat")
+        self.history_chart_legend.config(text=f"{images} sikeres kép  |  {projects} bejegyzés  |  {missing} hiányos kreditadatú bejegyzés   ·   Hiányzó adat: 0; részleges adat: az ismert összeg")
         canvas.delete("all")
         viewport=max(200,canvas.winfo_width());height=max(190,canvas.winfo_height())
         dense=self.history_period.get()=="month"
-        if dense:amounts=[t.replace(" + ?","+?") for t in amounts]
         fontsize=8 if dense else 9
         measure=tkfont.Font(root=self.root,family="Segoe UI",size=fontsize,weight="bold")
         minslot=max(28 if dense else 44,max((measure.measure(t)+(5 if dense else 10) for t in amounts),default=30))
@@ -1971,12 +1983,15 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
     def _total_begin(self, count):
         self._total_count = count
         self._total_done = self._total_skipped = self._total_failed = 0
+        self._retry_pending_count = 0
         self._total_started = time.monotonic()
         self._total_active = True
         self.root.after(0, self._total_render)
 
     def _total_render(self):
-        count, done = self._total_count, self._total_done
+        count = self._total_count
+        # Ismétlés közben a még hibás képek ne jelenjenek meg késznek.
+        done = max(0, self._total_done - self._retry_pending_count)
         pct = 100 * done / count if count else 0
         self.total_progress.configure(value=min(100, pct))
         self.total_progress_label.configure(text=f"Összesített haladás: {done}/{count} kép ({pct:.1f}%) | Kihagyva: {self._total_skipped} | Hibás: {self._total_failed}")
@@ -1988,6 +2003,8 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
         eta = self._duration(elapsed / processed * remaining) if processed > 0 else "–"
         if not remaining:
             eta = "00:00:00"
+        if self._retry_pending_count:
+            eta = "Újrapróbálás folyamatban"
         if self.stop_flag:
             eta = "Leállítva"
         self.total_time_label.configure(text=f"Eltelt idő: {self._duration(elapsed)} | Becsült hátralévő idő: {eta} | Hátralévő képek: {remaining}")
@@ -2124,7 +2141,7 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
         else:
             recommended = min(6, max(2, cpu // 2))
         self._log(f"Benchmark: CPU magok: {cpu}. Profil: {profile}. Ajánlott szál: {recommended}.", "blue")
-        self._log("Megjegyzés: a Torii kreditek védelme miatt automatikus újrapróbálás továbbra sincs.", "yellow")
+        self._log("Megjegyzés: az automatikus újrapróbálás csak a fordítási sor hibás képeire vonatkozik, és kreditet használhat.", "yellow")
         try:
             self.workers.set("auto")
         except Exception:
@@ -2317,35 +2334,109 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             self._active_context = "None"
             self._log("Torii context chain aktív → a képek sorrendben, 1 szálon futnak.", "blue")
         ok = fail = done = 0
-        lock = threading.Lock()
+        project_failed = []
+        cancelled = False
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
             futs = {ex.submit(self._process_image, img, item.input_path, item.output_path): img for img in todo}
             for fut in concurrent.futures.as_completed(futs):
-                if self.stop_flag:
-                    break
                 img = futs[fut]
+                retry_item = (img, item.input_path, item.output_path)
+                failed = False
                 try:
                     fut.result()
                     ok += 1
                     self._log(f"Kész: {img.relative_to(item.input_path)}", "green")
+                except (TranslationStopped, concurrent.futures.CancelledError):
+                    continue
                 except TokenError as e:
                     self._log(f"Kredit/API megállás: {e}", "red")
                     self.stop_flag = True
-                    fail += 1
+                    failed = True
                 except Exception as e:
-                    fail += 1
-                    self.failed_images.append((img, item.input_path, item.output_path))
+                    failed = True
                     self._log(f"Hiba: {img.relative_to(item.input_path)} → {e}", "red")
-                with lock:
-                    done += 1
-                    self._total_done += 1
-                    self._total_failed += int(fut.exception() is not None)
-                    self._set_progress(f"{item.name}: {done}/{len(todo)} kész", done, len(todo))
+                if failed:
+                    fail += 1
+                    project_failed.append(retry_item)
+                    self.failed_images.append(retry_item)
+                    self._total_failed += 1
+                done += 1
+                self._total_done += 1
+                self._set_progress(f"{item.name}: {done}/{len(todo)} feldolgozva", done, len(todo))
+                if self.stop_flag and not cancelled:
+                    cancelled = True
+                    for queued in futs:
+                        queued.cancel()
+
+        if project_failed and self._auto_retry_requested and not self.stop_flag:
+            recovered = self._retry_automatically(project_failed, item.name)
+            ok += recovered
+            fail -= recovered
+            self._set_progress(f"{item.name}: {done}/{len(todo)} feldolgozva | {ok} sikeres | {fail} hibás", done, len(todo))
         self._log(f"{item.name} összesítés: {ok} sikeres | {fail} hibás | {skipped} kihagyva", "mauve")
         if fail:
-            self._log("A hibás képek NEM próbálkoznak újra automatikusan. Használd a Hibás képek újrapróbálása gombot, ha kreditet szeretnél rájuk költeni.", "yellow")
+            self._log("A megmaradt hibás képek kézzel újrapróbálhatók a Hibás képek újrapróbálása gombbal.", "yellow")
         return {"ok": ok, "fail": fail, "skip": skipped}
 
+    def _wait_auto_retry(self, delay):
+        # Rövid, megszakítható várakozás; nincs folyamatos kérésküldés tartós hibánál.
+        deadline = time.monotonic() + delay
+        while self._auto_retry_requested and not self.stop_flag:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return True
+            time.sleep(min(0.2, remaining))
+        return False
+
+    def _retry_automatically(self, items, project_name):
+        """Csak a sikertelen képeket ismétli, amíg elfogynak vagy leállítják.
+        A bemeneti képlista és a sikeres képek számlálója nem duplázódik.
+        A hívások a folyamatban lévő projekt kreditelőzményébe kerülnek.
+        """
+        pending = list(items)
+        recovered = 0
+        round_no = 0
+        delay = self.RETRY_DELAY
+        try:
+            while pending and self._auto_retry_requested and not self.stop_flag:
+                round_no += 1
+                self._retry_pending_count = len(pending)
+                self._log(f"{project_name}: automatikus újrapróbálás {round_no}. kör – {len(pending)} hibás kép, várakozás: {delay} mp.", "yellow")
+                self._set_progress(f"Automatikus újrapróbálás – {len(pending)} hibás kép ({delay} mp várakozás)", 0, len(pending))
+                if not self._wait_auto_retry(delay):
+                    break
+                round_items = list(pending)
+                for pos, entry in enumerate(round_items, start=1):
+                    if self.stop_flag or not self._auto_retry_requested:
+                        break
+                    img, base_in, base_out = entry
+                    self._set_progress(f"Újrapróbálás {round_no}. kör: {pos}/{len(round_items)} | {len(pending)} hibás kép", pos-1, len(round_items))
+                    try:
+                        self._process_image(img, base_in, base_out)
+                    except TranslationStopped:
+                        break
+                    except TokenError as e:
+                        self.stop_flag = True
+                        self._log(f"Kredit/API megállás: {e}", "red")
+                        break
+                    except Exception as e:
+                        self._log(f"Automatikus újrapróbálás sikertelen: {img.relative_to(base_in)} → {e}", "red")
+                    else:
+                        pending.remove(entry)
+                        self.failed_images.remove(entry)
+                        recovered += 1
+                        self._total_failed -= 1
+                        self._retry_pending_count = len(pending)
+                        self._log(f"Automatikus újrapróbálás sikeres: {img.relative_to(base_in)}", "green")
+                    self._set_progress(f"Újrapróbálás {round_no}. kör: {pos}/{len(round_items)} | {len(pending)} hibás kép", pos, len(round_items))
+                delay = min(self.AUTO_RETRY_MAX_DELAY, delay * 2)
+            if pending:
+                self._log(f"Automatikus újrapróbálás megszakadt; {len(pending)} hibás kép megmaradt.", "yellow")
+            else:
+                self._log("Automatikus újrapróbálás befejezve – minden hibás kép elkészült.", "green")
+            return recovered
+        finally:
+            self._retry_pending_count = 0
 
     def _retry_failed_images(self):
         if self._is_translation_running():
@@ -2355,53 +2446,71 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             messagebox.showinfo(APP_NAME, "Nincs újrapróbálható hibás kép ebben a futásban.")
             return
         count = len(self.failed_images)
-        if not messagebox.askyesno(APP_NAME, f"Biztosan újrapróbálod a(z) {count} hibás képet?\n\nFigyelem: minden újrapróbálás Torii kreditet használhat."):
+        auto_note = "\nA bekapcsolt automatikus ismétlés a megmaradt hibákat tovább próbálja." if self._auto_retry_requested else ""
+        if not messagebox.askyesno(APP_NAME, f"Biztosan újrapróbálod a(z) {count} hibás képet?\n\nFigyelem: minden újrapróbálás Torii kreditet használhat.{auto_note}"):
             return
         self.stop_flag = False
         retry_items = list(self.failed_images)
-        self.failed_images.clear()
         self.start_btn.config(state="disabled"); self.stop_btn.config(state="normal")
         def run():
             self._begin_history_credit()
             self._total_begin(len(retry_items))
             ok = fail = done = 0
-            self._log(f"Kézi újrapróbálás indult: {len(retry_items)} kép.", "yellow")
-            self._set_progress("Hibás képek újrapróbálása…", 0, len(retry_items))
-            for img, base_in, base_out in retry_items:
-                if self.stop_flag:
-                    break
-                try:
-                    self._process_image(img, base_in, base_out)
-                    ok += 1
-                    self._log(f"Újrapróbálás sikeres: {img.relative_to(base_in)}", "green")
-                except Exception as e:
-                    fail += 1
-                    self.failed_images.append((img, base_in, base_out))
-                    self._log(f"Újrapróbálás sikertelen: {img.relative_to(base_in)} → {e}", "red")
-                done += 1
-                self._total_done = done
-                self._total_failed = fail
-                self._set_progress(f"Újrapróbálás: {done}/{len(retry_items)} kész", done, len(retry_items))
-            self._log(f"Kézi újrapróbálás vége: {ok} sikeres | {fail} hibás", "mauve")
-            usage = self._end_history_credit()
-            self._refresh_credit_after_project("Kézi újrapróbálás", self.credit_value)
+            remaining_failures = []
             try:
+                self._log(f"Kézi újrapróbálás indult: {len(retry_items)} kép.", "yellow")
+                self._set_progress("Hibás képek újrapróbálása…", 0, len(retry_items))
+                for entry in retry_items:
+                    if self.stop_flag:
+                        break
+                    img, base_in, base_out = entry
+                    try:
+                        self._process_image(img, base_in, base_out)
+                    except TranslationStopped:
+                        break
+                    except TokenError as e:
+                        self.stop_flag = True
+                        fail += 1
+                        remaining_failures.append(entry)
+                        self._log(f"Kredit/API megállás: {e}", "red")
+                    except Exception as e:
+                        fail += 1
+                        remaining_failures.append(entry)
+                        self._log(f"Újrapróbálás sikertelen: {img.relative_to(base_in)} → {e}", "red")
+                    else:
+                        self.failed_images.remove(entry)
+                        ok += 1
+                        self._log(f"Újrapróbálás sikeres: {img.relative_to(base_in)}", "green")
+                    done += 1
+                    self._total_done = done
+                    self._total_failed = fail
+                    self._set_progress(f"Újrapróbálás: {done}/{len(retry_items)} feldolgozva", done, len(retry_items))
+                if remaining_failures and self._auto_retry_requested and not self.stop_flag:
+                    recovered = self._retry_automatically(remaining_failures, "Kézi újrapróbálás")
+                    ok += recovered
+                    fail -= recovered
+                self._set_progress(f"Újrapróbálás: {done}/{len(retry_items)} feldolgozva | {ok} sikeres | {fail} hibás", done, len(retry_items))
+                self._log(f"Kézi újrapróbálás vége: {ok} sikeres | {fail} hibás", "mauve")
+                usage = self._end_history_credit()
+                self._refresh_credit_after_project("Kézi újrapróbálás", self.credit_value)
                 self._append_history({"date": datetime.now().isoformat(timespec="seconds"), "project": "Kézi újrapróbálás",
                                       "ok": ok, "fail": fail, "skip": 0, **usage})
-            except OSError as e:
-                self._log(f"Az újrapróbálás előzményeinek mentése sikertelen: {e}", "red")
+            except Exception as e:
+                self._log(f"Újrapróbálási hiba: {e}", "red")
             finally:
                 self._finish()
         threading.Thread(target=run, daemon=True).start()
 
     def _process_image(self, img_path: Path, base_in: Path, base_out: Path):
+        if self.stop_flag:
+            raise TranslationStopped("Leállítva")
         rel = img_path.relative_to(base_in)
         out_file = base_out / rel
         out_file.parent.mkdir(parents=True, exist_ok=True)
         last_err = None
         for attempt in range(1, self.MAX_RETRIES + 1):
             if self.stop_flag:
-                raise Exception("Leállítva")
+                raise TranslationStopped("Leállítva")
             try:
                 if getattr(self, "translation_cache_enabled", None) and self.translation_cache_enabled.get():
                     digest = self._image_hash(img_path)
@@ -2490,7 +2599,7 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             resp = requests.post(TORII_UPLOAD_URL, headers=headers, data=data, files={"file": (img_path.name, f, mime)}, timeout=180)
         body = resp.text.strip()
         if not resp.ok or not body:
-            if resp.status_code in (402,403) or any(k in body.lower() for k in ["credit", "quota", "billing", "token"]):
+            if resp.status_code in (401,402,403) or any(k in body.lower() for k in ["credit", "quota", "billing", "token"]):
                 raise TokenError("nincs elég kredit vagy jogosultság")
             raise Exception(f"HTTP {resp.status_code}: {body[:200]}")
         # Kredit kijelzést itt szándékosan nem frissítjük képenként.
@@ -2631,14 +2740,12 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
 
     def _torii_display(self,value,partial=False):
         amount=self._valid_credit(value)
-        if amount is None:return "– / – Ft"
+        if amount is None:return "0 / 0 Ft"
         credit=self._format_history_credit(amount)
         rate=self._torii_unit_huf()
-        if amount==0 or rate==0:cost="0 Ft"
-        elif rate is None:cost="– Ft"
+        if amount==0 or rate is None or rate==0:cost="0 Ft"
         else:cost="≈"+self._format_huf(amount*rate)+" Ft"
-        suffix=" + ?" if partial else ""
-        return credit+suffix+" / "+cost+(suffix if rate is not None or amount==0 else "")
+        return credit+" / "+cost
 
     def _torii_stat_display(self,total,known,count,partial=False):
         return self._torii_display(total if known or not count else None,
@@ -2667,19 +2774,15 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
 
     def _cost_display(self, acc):
         if not acc["cost_known"]:
-            return "– Ft" if acc["count"] else "0 Ft"
+            return "0 Ft"
         lo,hi=acc["lo"],acc["hi"]
         if hi==0:txt="0 Ft"
         elif lo==hi:txt="≈"+self._format_huf(hi)+" Ft"
         else:txt="≈"+self._format_huf(lo)+"–"+self._format_huf(hi)+" Ft"
-        if acc["cost_missing"]:txt+=" + ?"
         return txt
 
     def _gpt_display(self, acc):
-        if not acc["token_known"]:tokens="–" if acc["count"] else "0"
-        else:
-            tokens=format(acc["tokens"],",.0f").replace(","," ")
-            if acc["token_missing"]:tokens+=" + ?"
+        tokens=format(acc["tokens"],",.0f").replace(","," ") if acc["token_known"] else "0"
         return tokens+" / "+self._cost_display(acc)
 
     def _refresh_gpt_counter(self):
@@ -2747,8 +2850,7 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
                 pass
 
     def _stat_amount(self, total, known, count):
-        return (self._format_history_credit(total)+(" + ?" if known<count else "")
-                if known else ("–" if count else "0"))
+        return self._format_history_credit(total) if known else "0"
 
     def _dashboard_metrics(self, parent, specs):
         row=tk.Frame(parent,bg=C["base"])
@@ -2868,11 +2970,11 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
         tree.delete(*tree.get_children())
         for name,v in self._stats_rows:
             n=v["images"]
-            average=format(v["credit"]/v["known"],".4f").rstrip("0").rstrip(".") if v["known"] else "–"
+            average=format(v["credit"]/v["known"],".4f").rstrip("0").rstrip(".") if v["known"] else "0"
             tree.insert("","end",values=(name,n,self._torii_stat_display(v["credit"],v["known"],n),average,
                         self._stat_amount(v["tokens"],v["tokens_known"],n)+" / "+self._cost_display(v["gpt_usage"]),v["fallback"]),
                         tags=("partial" if v["known"]<n or v["tokens_known"]<n or v["gpt_usage"]["cost_missing"] else "normal",))
-        self._stats_note.config(text=f"* Átlag: csak ismert Torii kreditű képekből. – / + ? = hiányzó / részleges adat. "
+        self._stats_note.config(text=f"* Átlag: csak ismert Torii kreditű képekből. A hiányzó adatok 0-ként, a részleges adatok az ismert összeggel jelennek meg. "
             "Torii Ft: a beállított csomag ára; GPT Ft: saját OpenAI API, normál cache nélküli ár. Mindkettő becslés, nem számla. "
             "A tartomány hiányzó tokenbontást jelez; sikertelen, adat nélküli kérések itt nem szerepelnek. "
             f"{images-known} kép kreditadata hiányzik. {unreported} képnél a Torii nem közölte a tényleges modellt: "
@@ -2885,8 +2987,8 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             m=entry["metadata"]
             output.insert("end",f"{entry['filename']} | kért modell: {entry['requested_model']}\n","title")
             output.insert("end",f"  Motor: {entry['actual_model']}"+(" (kért, nem megerősített)" if not entry["model_reported"] else "")+"\n")
-            output.insert("end",f"  Torii kredit: {self._torii_display(m.get('credits_used'))} | Token: {m.get('total_tokens','nincs adat')} / {self._cost_display(entry['gpt_usage'])}\n","credit")
-            output.insert("end",f"  Bemenet: {m.get('prompt_tokens','–')} | Kimenet: {m.get('completion_tokens','–')} | Gondolkodási: {m.get('reasoning_tokens','–')} | USD/HUF: {entry['usd_huf']}\n","muted")
+            output.insert("end",f"  Torii kredit: {self._torii_display(m.get('credits_used'))} | Token: {self._gpt_token_number(m.get('total_tokens')) or 0} / {self._cost_display(entry['gpt_usage'])}\n","credit")
+            output.insert("end",f"  Bemenet: {self._gpt_token_number(m.get('prompt_tokens')) or 0} | Kimenet: {self._gpt_token_number(m.get('completion_tokens')) or 0} | Gondolkodási: {self._gpt_token_number(m.get('reasoning_tokens')) or 0} | USD/HUF: {entry['usd_huf']}\n","muted")
             times=[("OCR","ocr_time"),("Tisztítás","inpaint_time"),("Fordítás","translation_time"),("Rajzolás","render_time")]
             output.insert("end","  "+" | ".join(f"{label}: {m[key]}s" for label,key in times if key in m)+"\n","muted")
             if m.get("fallback_model"):
@@ -3318,7 +3420,7 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             "torii_pack_huf":self.torii_pack_huf.get(),
             "local_url": self.local_url.get(), "model": self.model.get(), "reasoning_effort": self.reasoning_effort.get() if hasattr(self, "reasoning_effort") else "Nincs (letiltva)", "source_lang": self.source_lang.get(), "target_lang": self.target_lang.get(),
             "font": self.font.get(), "text_align": self.text_align.get() if hasattr(self, "text_align") else "Automatikus", "min_font_size": self.min_font_size.get(), "stroke_disabled": self.stroke_disabled.get(),
-            "bubbles_only": self.bubbles_only.get(), "resume_enabled": self.resume_enabled.get(), "sfx_protect": self.sfx_protect.get(), "preserve_effects": self.preserve_effects.get(), "english_guard": self.english_guard.get(), "source_whitelist_enabled": self.source_whitelist_enabled.get() if hasattr(self, "source_whitelist_enabled") else False, "source_whitelist_codes": self.source_whitelist_codes if hasattr(self, "source_whitelist_codes") else [], "workers": self.workers.get(), "speed_profile": self.speed_profile.get() if hasattr(self, "speed_profile") else "Kiegyensúlyozott", "auto_input_children": self.auto_input_children.get() if hasattr(self, "auto_input_children") else True, "dictionary": self.dictionary_text.get("1.0", "end") if hasattr(self, "dictionary_text") else "", "translation_cache_enabled": self.translation_cache_enabled.get() if hasattr(self, "translation_cache_enabled") else True, "ai_wrap_enabled": self.ai_wrap_enabled.get() if hasattr(self, "ai_wrap_enabled") else True, "optimize_font_enabled": self.optimize_font_enabled.get() if hasattr(self, "optimize_font_enabled") else True,
+            "bubbles_only": self.bubbles_only.get(), "resume_enabled": self.resume_enabled.get(), "auto_retry_enabled": self.auto_retry_enabled.get(), "sfx_protect": self.sfx_protect.get(), "preserve_effects": self.preserve_effects.get(), "english_guard": self.english_guard.get(), "source_whitelist_enabled": self.source_whitelist_enabled.get() if hasattr(self, "source_whitelist_enabled") else False, "source_whitelist_codes": self.source_whitelist_codes if hasattr(self, "source_whitelist_codes") else [], "workers": self.workers.get(), "speed_profile": self.speed_profile.get() if hasattr(self, "speed_profile") else "Kiegyensúlyozott", "auto_input_children": self.auto_input_children.get() if hasattr(self, "auto_input_children") else True, "dictionary": self.dictionary_text.get("1.0", "end") if hasattr(self, "dictionary_text") else "", "translation_cache_enabled": self.translation_cache_enabled.get() if hasattr(self, "translation_cache_enabled") else True, "ai_wrap_enabled": self.ai_wrap_enabled.get() if hasattr(self, "ai_wrap_enabled") else True, "optimize_font_enabled": self.optimize_font_enabled.get() if hasattr(self, "optimize_font_enabled") else True,
             "custom_prompt": self.custom_prompt.get("1.0", "end").strip(), "saved_prompts": getattr(self, "saved_prompts", {}), "context": self.context_text.get(), "context_chain_enabled": self.context_chain_enabled.get() if hasattr(self,"context_chain_enabled") else False, "input_folder": self.input_folder.get(), "output_folder": self.output_folder.get(),
             "series_folder": self.series_folder.get(),
             "series_scope": self.series_scope.get(),
@@ -3412,6 +3514,7 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
             self.ai_wrap_enabled.set(cfg.get("ai_wrap_enabled", True))
         if hasattr(self, "optimize_font_enabled"):
             self.optimize_font_enabled.set(cfg.get("optimize_font_enabled", True))
+        self.auto_retry_enabled.set(cfg.get("auto_retry_enabled", False) is True)
         self.stroke_disabled.set(cfg.get("stroke_disabled", False)); self.bubbles_only.set(cfg.get("bubbles_only", False)); self.resume_enabled.set(cfg.get("resume_enabled", True))
         if hasattr(self, "sfx_protect"): self.sfx_protect.set(cfg.get("sfx_protect", True))
         if hasattr(self, "preserve_effects"): self.preserve_effects.set(cfg.get("preserve_effects", True))

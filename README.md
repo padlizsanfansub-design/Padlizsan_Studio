@@ -1,3 +1,14 @@
+# Padlizsán Studio v3.0 ALPHA 13 – Automatikus újrapróbálás és költségkijelzés
+
+- A Fordítás menüben új, menthető kapcsoló: **Hibás képek automatikus újrapróbálása**. Alapértelmezésben kikapcsolt, így a korábbi kézi újrapróbálás marad.
+- Bekapcsolva egy projekt első fordítási köre után csak a sikertelen képeket próbálja újra, sorban, amíg azok elkészülnek. A kézi újrapróbálás után is folytatódhat, ha a kapcsoló be van kapcsolva.
+- Az ismétlések között 5, 10, 20, 40, majd 60 másodperces, megszakítható várakozás van. A Leállítás gomb, a kapcsoló kikapcsolása, illetve a felismert kredit-/jogosultsági hiba megszakítja az ismétlést. A már futó kérés még befejeződhet. A megmaradt hibás képek kézzel újrapróbálhatók.
+- A sikeresen újrapróbált képek kikerülnek a hibalistából; a képszámlálók nem számolják őket kétszer. Az új kérések ismert fogyasztása bekerül a projekt előzményeibe.
+- A Torii és GPT fogyasztási összesítésekben, az előzményekben és a statisztikában a hiányzó adatok 0-ként (0 Ft) jelennek meg. A részleges adatoknál az ismert összeg látszik, kérdőjel nélkül. A ténylegesen ismert adatok és a hiányjelzők továbbra is megmaradnak a mentett előzményekben. A forintérték becslés, nem számlaadat.
+- Az ALPHA 12 Official fejezetnév-javítása és a GitHub-frissítő változatlan.
+
+**Kiadás:** a javítócsomag fájljait a meglévő ALPHA 12 forrás gyökerébe kell másolni, felülírással. Commit, push és a `v3.0.0-alpha.13` tag feltöltése után a GitHub Actions készíti a Windows-kiadást.
+
 # Padlizsán Studio v3.0 ALPHA 12 – Sorozatkezelő javítása
 
 - A fejezetmappák átnevezése felismeri a szám után álló (Official) vagy Official jelölést is; a jelölés nem kerül bele az új névbe.
