@@ -1,3 +1,13 @@
+# Padlizsán Studio v3.0 ALPHA 16 – Fejezetfelismerés javítása
+
+- A Sorozatkezelő a fejezetjelölés (Chapter, Ch, CH, Fejezet) után következő számot használja, akkor is, ha a mappa neve teljes sorozatcímmel kezdődik.
+- Például `Seniors of Class 005 Raw Chapter 164` → `CH164` a CH előtag, 1-es számozás és szóköz nélküli beállítással. A címben lévő 005-öt figyelmen kívül hagyja.
+- A pont, szóköz, kis- és nagybetűs változatok, a tizedes fejezetszámok, a címes és (Official) utótagok, valamint a tisztán számozott fejezetek továbbra is támogatottak.
+- Az átnevezés, a rendezés és a fejezetellenőrzés közös felismerést használ. A nem fejezetként jelölt, szöveges nevek számaiból nem következtet; a kétértelmű fejezetjelöléseket biztonságból kihagyja.
+- Az előnézet, a névütközés-védelem és a képfájlok változatlanul hagyása megmaradt. Az összefűző és a fordítómotor nem változott.
+
+**Kiadás:** az ALPHA 15 forrásmappába másold a javítócsomag tartalmát. Commit, push, majd `v3.0.0-alpha.16` tag és push. Teszteléshez futtasd a Build_EXE_Windows.bat fájlt a projekt másolatában.
+
 # Padlizsán Studio v3.0 ALPHA 15 – Képösszefűző finomítása
 
 - Az összeillesztési módok kerültek a Képösszefűző fül tetejére; a kijelölt mód teljes sora lila keretet és hátteret, valamint „Kiválasztva” jelölést kapott.

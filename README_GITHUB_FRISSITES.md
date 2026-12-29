@@ -37,14 +37,14 @@ A GitHub Actions fülön várd meg a Windows release futás sikeres befejezésé
 ## Következő verzió kiadása
 
 1. Eddigi változtatásaidat a repo forrásán végezd el.
-2. A studio_version.py fájlban módosítsd a VERSION, DISPLAY_VERSION és RELEASE_NOTE értékeket, pl. 3.0.0-alpha.15, 3.0 ALPHA 15 és a rövid újdonság.
+2. A studio_version.py fájlban módosítsd a VERSION, DISPLAY_VERSION és RELEASE_NOTE értékeket, pl. 3.0.0-alpha.16, 3.0 ALPHA 16 és a rövid újdonság.
 3. Commit, push main, majd új tag (példa):
 
     git add .
-    git commit -m "ALPHA 15"
+    git commit -m "ALPHA 16"
     git push
-    git tag v3.0.0-alpha.15
-    git push origin v3.0.0-alpha.15
+    git tag v3.0.0-alpha.16
+    git push origin v3.0.0-alpha.16
 
 4. A workflow ellenőrzi a verziót, elkészíti az ikonos EXE-t, elvégzi a saját indítási ellenőrzését, majd közzéteszi a ZIP-et. A Stable verzió tagje például v3.0.0; az ALPHA/BETA/RC tagek előzetes kiadásként jelennek meg. A tag verziószáma mindig növekedjen. Egy már kiadott tag assetjét ne írjuk felül.
 5. A csapat a Studio Frissítések menüjében ellenőrizheti és telepítheti.

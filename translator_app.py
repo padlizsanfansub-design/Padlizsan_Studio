@@ -3174,10 +3174,33 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
         self._write_tools_log(out,detail);out.config(state="disabled")
         win.bind("<Escape>",lambda e:win.destroy())
 
-    def _chapter_number(self, name: str) -> Optional[float]:
-        m = re.search(r"(\d+(?:[._]\d+)?)", name)
-        if not m: return None
-        return float(m.group(1).replace("_", "."))
+    @staticmethod
+    def _chapter_number(name: str) -> Optional[float]:
+        """A fejezetjelölés utáni szám az elsődleges, nem a címben lévő szám."""
+        name = name.strip()
+        # A jelölés a sorozatcím után is állhat. A szóhatár kizárja pl. a
+        # March164 és Search164 nevet; az aláhúzás elválasztóként elfogadható.
+        explicit = list(re.finditer(
+            r"(?<![^\W_])(?:chapter|ch|fejezet)[ ._-]*(\d+(?:[._]\d+)?)(?![^\W_]|[._]\d)",
+            name, re.IGNORECASE))
+        if explicit:
+            chosen = explicit[0]
+            if len(explicit) > 1:
+                numbers = {float(m.group(1).replace("_", ".")) for m in explicit}
+                # Ha a második jelölés egy egyértelmű fejezetcím része, az
+                # első szám marad. Egyéb kétértelmű nevet nem nevezünk át.
+                title_suffix = re.match(
+                    r"(?:\s*\(\s*official\s*\)|\s+official)?\s*[-–—:]",
+                    name[chosen.end():], re.IGNORECASE)
+                if len(numbers) > 1 and not title_suffix:
+                    return None
+            return float(chosen.group(1).replace("_", "."))
+        # Megtartjuk a korábbi tisztán számozott fejezetneveket, köztük
+        # a Semmi előtagot, a tizedes részt és az Official utótagot.
+        bare = re.fullmatch(
+            r"(\d+(?:[._]\d+)?)(?:\s*\(\s*official\s*\)|\s+official)?(?:\s*[-–—:]\s*.+)?",
+            name, re.IGNORECASE)
+        return float(bare.group(1).replace("_", ".")) if bare else None
 
     @staticmethod
     def _is_real_directory(path: Path) -> bool:
@@ -3203,9 +3226,8 @@ A program a Torii hivatalos v2 upload végpontját használja. Ha a Torii késő
 
     @staticmethod
     def _looks_like_chapter(name: str) -> bool:
-        # Output módban csak számozott vagy kifejezetten fejezetként jelölt nevek.
-        # Az (Official) vagy Official utótag nem része a fejezetszámnak.
-        return bool(re.fullmatch(r"(?:(?:chapter|ch|fejezet)[ ._-]*)?\d+(?:[._]\d+)?(?:\s*\(\s*official\s*\)|\s+official)?(?:\s*[-–—:]\s*.+)?", name.strip(), re.IGNORECASE))
+        # Ugyanaz a felismerés vezérli a szűrést, a rendezést és az átnevezést.
+        return PadlizsanStudio._chapter_number(name) is not None
 
     def _chapter_dirs(self) -> List[Path]:
         if self.series_scope.get() == "batch":
