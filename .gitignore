@@ -18,3 +18,6 @@ config.json
 history.jsonl
 .env
 .env.*
+
+# Generated release notes (created by GitHub Actions)
+studio_kiadasi_megjegyzesek.md

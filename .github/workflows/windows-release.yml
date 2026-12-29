@@ -61,7 +61,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag $asset
           } else {
-            python -c "from pathlib import Path; from studio_version import RELEASE_NOTE; Path('studio_kiadasi_megjegyzesek.md').write_text(RELEASE_NOTE + chr(10), encoding='utf-8')"
+            python studio_release_pack.py notes-file studio_kiadasi_megjegyzesek.md
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $releaseArgs = @('release','create',$tag,$asset,'--verify-tag','--title',"Padlizsán Studio $tag",'--notes-file','studio_kiadasi_megjegyzesek.md')
             if ($tag.Contains('-')) { $releaseArgs += '--prerelease' }

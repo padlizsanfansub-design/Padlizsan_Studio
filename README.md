@@ -1,3 +1,13 @@
+# Padlizsán Studio v3.0 ALPHA 17 – Részletes kiadási megjegyzések
+
+- A GitHub Desktop commit Description mezőjének tartalma automatikusan bekerül az új GitHub Release leírásába, a rövid verziószöveg után.
+- A Frissítések menüben a csapattagok az ékezetes, többsoros változáslistát is látják a Kiadási megjegyzések alatt, már a frissítés telepítése előtt.
+- Üres Description esetén a rövid verziószöveg marad. A megfelelő, taggel megjelölt commit leírását használja, nem a legújabb main commitét.
+- Korábbi kiadások leírását a GitHub Releases oldalon kézzel lehet kiegészíteni, EXE-újraépítés nélkül. Létező release szövegét az automatizálás nem írja felül.
+- A fordítás, a Sorozatkezelő, a Képösszefűző és a frissítés biztonsági ellenőrzései változatlanok.
+
+**Kiadás:** az ALPHA 16 forrásmappába másold a javítócsomag tartalmát, a rejtett .github mappával együtt. A GitHub Desktop Description mezőjébe írd a részletes változáslistát. Commit, push, majd `v3.0.0-alpha.17` tag és push.
+
 # Padlizsán Studio v3.0 ALPHA 16 – Fejezetfelismerés javítása
 
 - A Sorozatkezelő a fejezetjelölés (Chapter, Ch, CH, Fejezet) után következő számot használja, akkor is, ha a mappa neve teljes sorozatcímmel kezdődik.

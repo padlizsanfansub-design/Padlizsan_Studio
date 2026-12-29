@@ -2,11 +2,30 @@
 import argparse
 import json
 import platform
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
-from studio_version import VERSION, DISPLAY_VERSION
+from studio_version import VERSION, DISPLAY_VERSION, RELEASE_NOTE
 from studio_update import version_key, APP_NAME, ASSET_NAME, READY_MARKER, MANIFEST_NAME, _validate_zip
+
+
+def write_release_notes(path):
+    """Preserve the tagged commit's GitHub Desktop Description in the release body.
+
+    Actions checks out the tag's commit as HEAD. Git's %b is the commit
+    message body, not the subject (Summary) or an annotated tag message.
+    """
+    raw = subprocess.run(
+        ["git", "show", "-s", "--format=%b", "--encoding=UTF-8", "HEAD"],
+        check=True, stdout=subprocess.PIPE,
+    ).stdout
+    description = raw.decode("utf-8").strip()
+    summary = RELEASE_NOTE.strip()
+    notes = summary
+    if description and description != summary:
+        notes = "\n\n".join(part for part in (summary, description) if part)
+    path.write_text(notes + "\n", encoding="utf-8")
 
 
 def write_version_file(path):
@@ -68,9 +87,11 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     sub=parser.add_subparsers(dest="command",required=True)
     p=sub.add_parser("version-file");p.add_argument("path",type=Path)
+    p=sub.add_parser("notes-file");p.add_argument("path",type=Path)
     p=sub.add_parser("prepare");p.add_argument("root",type=Path)
     p=sub.add_parser("package");p.add_argument("root",type=Path);p.add_argument("output",type=Path);p.add_argument("tag")
     args=parser.parse_args()
     if args.command=="version-file":write_version_file(args.path)
+    elif args.command=="notes-file":write_release_notes(args.path)
     elif args.command=="prepare":prepare(args.root)
     else:package(args.root,args.output,args.tag)

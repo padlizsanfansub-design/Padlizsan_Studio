@@ -37,17 +37,19 @@ A GitHub Actions fülön várd meg a Windows release futás sikeres befejezésé
 ## Következő verzió kiadása
 
 1. Eddigi változtatásaidat a repo forrásán végezd el.
-2. A studio_version.py fájlban módosítsd a VERSION, DISPLAY_VERSION és RELEASE_NOTE értékeket, pl. 3.0.0-alpha.16, 3.0 ALPHA 16 és a rövid újdonság.
-3. Commit, push main, majd új tag (példa):
+2. A studio_version.py fájlban módosítsd a VERSION, DISPLAY_VERSION és RELEASE_NOTE értékeket, pl. 3.0.0-alpha.17, 3.0 ALPHA 17 és a rövid újdonság.
+3. A GitHub Desktop Summary mezőjébe a rövid címet, a Description mezőjébe a részletes, magyar változáslistát írd. Commit, push main, majd az ehhez a commithoz tartozó új tag (példa):
 
     git add .
-    git commit -m "ALPHA 16"
+    git commit -m "ALPHA 17" -m "Részletes változáslista az új kiadáshoz."
     git push
-    git tag v3.0.0-alpha.16
-    git push origin v3.0.0-alpha.16
+    git tag v3.0.0-alpha.17
+    git push origin v3.0.0-alpha.17
 
 4. A workflow ellenőrzi a verziót, elkészíti az ikonos EXE-t, elvégzi a saját indítási ellenőrzését, majd közzéteszi a ZIP-et. A Stable verzió tagje például v3.0.0; az ALPHA/BETA/RC tagek előzetes kiadásként jelennek meg. A tag verziószáma mindig növekedjen. Egy már kiadott tag assetjét ne írjuk felül.
 5. A csapat a Studio Frissítések menüjében ellenőrizheti és telepítheti.
+
+Az ALPHA 17-től a workflow a címkézett commit Description mezőjét a RELEASE_NOTE rövid szövege után a GitHub Release leírásába másolja, a sortörések és az ékezetek megőrzésével. Üres Description esetén a rövid szöveg marad. Ez a Studio régebbi, GitHub-frissítést támogató verzióiban is megjelenik. Korábbi vagy kézzel létrehozott release leírását a GitHub Releases → Edit menüpontban lehet módosítani; az automatizálás nem írja felül a már létező release szövegét.
 
 ## Biztonság és hiba esetén
 
